@@ -1052,6 +1052,8 @@ localStorage.setItem(
   sessionRevealStarted = false;
   hookMode?.resetForNextPlayer();
   resetGame(true);
+  // 開封・結果発表を終えて次の人に交代した時点で既存の「？」を表示。
+  miniFeatures.openGuide?.();
 }
 function maybeStartReveal() {
   // 5回目のクレーン動作完了 + カプセルが全て着地してから開封する。
@@ -1189,6 +1191,7 @@ import("./miniFeatures.js")
           getWinCount: () => wonRanks.length,
           maxPlays: MAX_PLAYS,
           getMaxPlays: () => MAX_PLAYS,
+          getMode: () => hookMode?.isHook() ? "hook" : "claw",
           capsuleRadius: CAPSULE_RADIUS
         });
       } catch (error) {
@@ -1499,6 +1502,8 @@ function updateGame(delta) {
     if (stateTime >= CLAW_CLOSE_DURATION) {
       setClawOpen(0.02);
       tryGrab();
+      // フックは下降終了時だけでなく、上昇開始時の既存の接触判定も有効にする。
+      if (hookMode?.isHook()) hookMode.beginReturnCatch?.();
       state = "ascending";
       stateTime = 0;
     }
@@ -1515,15 +1520,21 @@ function updateGame(delta) {
 
     if (stateTime >= liftDuration) {
       clawRig.position.y = CLAW_REST_Y;
-      // HOOKは板を持ち上げた地点の真下が全面獲得口。旧チュートへ運ばず落とす。
-      if (hookMode?.isHook() && hookMode.hasHeld()) {
-        hookMode.release();
-        setStatus("板とカプセルが底面の獲得口へ落下中…");
+      if (hookMode?.isHook()) {
+        // 上昇時の判定を閉じ、掛かった板が支持棒から外れるまでは帰還を待つ。
+        hookMode.finishReturnCatch?.();
       }
-      state = "returning";
-      stateTime = 0;
-      autoReturnVelocity = 0;
-      if (heldPrize) setStatus("獲得口へ運んでいます…");
+      if (!hookMode?.isHook() || !hookMode.shouldHoldAtHook?.()) {
+        // HOOKは板を持ち上げた地点の真下が全面獲得口。旧チュートへ運ばず落とす。
+        if (hookMode?.isHook() && hookMode.hasHeld()) {
+          hookMode.release();
+          setStatus("板とカプセルが底面の獲得口へ落下中…");
+        }
+        state = "returning";
+        stateTime = 0;
+        autoReturnVelocity = 0;
+        if (heldPrize) setStatus("獲得口へ運んでいます…");
+      }
     }
 
   } else if (state === "returning") {

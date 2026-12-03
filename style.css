@@ -221,3 +221,46 @@ button:focus-visible { outline: 3px solid #745bde; outline-offset: 4px; }
 @media (prefers-reduced-motion: reduce) {
   .reveal-capsule, .reveal-cap, .reveal-ticket, .reveal-seam { transition-duration: .01ms; transition-delay: 0ms; }
 }
+
+/* モード別・常設説明欄：既存の視点/モード切替と3D筐体の間 */
+.mini-mode-guide {
+  position: fixed;
+  z-index: 8;
+  left: 202px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(390px, calc(37vw - 214px));
+  max-height: calc(100dvh - 128px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #d4b2dd transparent;
+  padding: 15px;
+  border: 1px solid white;
+  border-radius: 22px;
+  background: rgba(255,249,255,.94);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 25px #70528526;
+  color: #503862;
+  font-size: clamp(12px, .9vw, 15px);
+  line-height: 1.65;
+  font-weight: 600;
+}
+.mini-mode-guide h2 { font-size: 1.3em; text-align: center; margin: 0 0 8px; color: #674783; }
+.mini-mode-guide-label { width: fit-content; margin: 0 auto 12px; padding: 3px 13px; border-radius: 99px; background: #ad69b8; color: #fff; font-size: .88em; font-weight: 900; }
+.mini-mode-guide section { border: 1px solid #f0e3f4; background: #fffaff; border-radius: 12px; margin-top: 8px; padding: 0 10px 7px; overflow: hidden; }
+.mini-mode-guide h3 { margin: 0 -10px 6px; padding: 5px 10px; background: #f0e3f6; color: #704789; font-size: 1em; }
+.mini-mode-guide p { margin: 5px 0; }
+.mini-mode-guide strong { color: #8c397b; font-weight: 900; }
+.mini-mode-guide dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 9px; margin: 7px 0; }
+.mini-mode-guide dt { font-weight: 900; color: #764e91; }
+.mini-mode-guide dd { margin: 0; }
+/* 小さめのPC画面では左上へ。長文は欄内でスクロール。 */
+@media (max-width: 1199px) {
+  .mini-mode-guide { left: 14px; top: 76px; transform: none; width: min(300px, 29vw); max-height: max(95px, calc(48dvh - 174px)); padding: 8px; border-radius: 14px; font-size: 12px; }
+}
+@media (max-width: 640px) {
+  .mini-mode-guide { left: 143px; top: 126px; width: min(230px, calc(100vw - 151px)); max-height: 24dvh; font-size: 11px; }
+}
+/* 景品開封中は既存のモード切替を含む通常UIより前面に表示 */
+.reveal-overlay { z-index: 40; }

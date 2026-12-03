@@ -13,10 +13,10 @@ export function createMiniCraneFeatures({
   getWinCount,
   maxPlays,
   getMaxPlays = () => maxPlays,
+  getMode = () => "claw",
   capsuleRadius = 0.42
 }) {
   const OPTIONS_KEY = "mini_crane_extra_settings_v3";
-  const GUIDE_KEY = "mini_crane_guide_seen_v3";
 
   const getSaved = key => {
     try {
@@ -178,6 +178,8 @@ export function createMiniCraneFeatures({
     }
 
     .mini-extra-dialog {
+      max-height: calc(100dvh - 36px);
+      overflow-y: auto;
       width: min(440px, 100%);
       border-radius: 22px;
       padding: 21px;
@@ -218,6 +220,45 @@ export function createMiniCraneFeatures({
       font-size: 16px;
       margin-top: 10px;
       cursor: pointer;
+    }
+
+    .mini-help-dialog {
+      box-sizing: border-box;
+      width: min(850px, 100%);
+      padding: 22px;
+      text-align: left;
+      overscroll-behavior: contain;
+    }
+    .mini-help-dialog h2, .mini-help-intro { text-align: center; }
+    .mini-help-intro { margin: 6px 0 14px; font-size: 13px; line-height: 1.6; }
+    .mini-help-dialog h3 { margin: 0 0 8px; font-size: 16px; color: #754e91; }
+    .mini-help-dialog p { margin: 5px 0; line-height: 1.65; }
+    .mini-help-common, .mini-help-mode-card, .mini-help-rules {
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 1px solid #ead8ef;
+      background: #fbf3fc;
+      font-size: 13px;
+    }
+    .mini-help-controls, .mini-help-modes {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .mini-help-controls .mini-extra-step { margin: 0; }
+    .mini-help-modes { margin: 12px 0; align-items: stretch; }
+    .mini-help-mode-card { min-width: 0; background: #fff; }
+    .mini-help-mode-card h3 { padding-bottom: 7px; border-bottom: 1px solid #ead8ef; }
+    .mini-help-mode-card h4 { color: #9a4285; font-size: 13px; margin: 11px 0 3px; }
+    .mini-help-mode-card[data-current="true"] { border: 2px solid #bc78c8; }
+    .mini-help-current { display: inline-block; margin-left: 6px; font-size: 11px; color: #8c397b; }
+    .mini-help-rules { background: #f4e7f8; }
+    .mini-help-rules strong { color: #8c397b; }
+    .mini-help-dialog .mini-extra-start { margin-top: 14px; }
+    @media (max-width: 640px) {
+      .mini-help-dialog { padding: 14px; }
+      .mini-help-modes, .mini-help-controls { grid-template-columns: minmax(0, 1fr); }
+      .mini-help-dialog h2 { font-size: 19px; }
     }
 
     .mini-extra-debug-label {
@@ -433,42 +474,55 @@ export function createMiniCraneFeatures({
   overlay.setAttribute("aria-modal", "true");
 
   overlay.innerHTML = `
-    <div class="mini-extra-dialog">
-      <h2>🎮 MINI CRANE の遊び方</h2>
+    <div class="mini-extra-dialog mini-help-dialog">
+      <h2 id="mini-help-title">🎮 MINI CRANE の遊び方</h2>
+      <div id="mini-help-mode" class="mini-mode-guide-label"></div>
+      <p class="mini-help-intro">おひとり <strong><span id="mini-guide-max-plays">${getMaxPlays()}</span>回</strong>まで。<br>3本爪・フック（〇リング）の2種類から選んで遊べます。</p>
 
-      <div class="mini-extra-step">
-        <b>① 横：</b>
-        長押しで右へ移動。離したら横位置が確定。
+      <section class="mini-help-common">
+        <h3>🎮 操作方法（共通）</h3>
+        <div class="mini-help-controls">
+          <div class="mini-extra-step"><b>① 横移動</b><br>画面上の「1」またはキーボードの「1」を長押し。離すと横位置が確定します。</div>
+          <div class="mini-extra-step"><b>② 縦移動</b><br>画面上の「2」またはキーボードの「2」を長押し。離すと自動で下降します。</div>
+        </div>
+        <p>カメラは自動で切り替わります。手動切り替えも可能です。</p>
+      </section>
+
+      <div class="mini-help-modes">
+        <section class="mini-help-mode-card" data-help-card="claw">
+          <h3>3本爪モード <span class="mini-help-current" hidden>選択中</span></h3>
+          <h4>キャッチ方法</h4>
+          <p>アームをカプセルの上に合わせ、3本の爪で掴みます。</p>
+          <h4>注意事項</h4>
+          <p>カプセルを中央に配置したい場合は、近くの担当に申し出てください。ただし、おひとり1回までとします。</p>
+          <p>確率、アームの速度等の変更は一切行いません。</p>
+          <h4>🎁 景品</h4>
+          <p>1〜3等の当たりカプセル各1個と、ハズレ3個がランダムで配置されます。</p>
+        </section>
+        <section class="mini-help-mode-card" data-help-card="hook">
+          <h3>フックモード（〇リング） <span class="mini-help-current" hidden>選択中</span></h3>
+          <h4>キャッチ方法</h4>
+          <p>揺れる〇リングを板のフックに掛けて景品を狙います。</p>
+          <h4>フックの向き・難易度</h4>
+          <p>かんたん：左右のみ<br>ふつう：上下左右<br>むずかしい：上下左右・斜め</p>
+          <h4>注意事項</h4>
+          <p>フックの揺れの大きさ、アームの動く速度等は一切変更しません。</p>
+          <h4>🎁 景品</h4>
+          <p>左右のカプセルの一方が当たり（1〜3等）、もう一方がハズレです。両方が当たり、または両方がハズレになることはありません。</p>
+        </section>
       </div>
 
-      <div class="mini-extra-step">
-        <b>② 縦：</b>
-        長押しで奥へ移動。離すと自動下降。
-      </div>
+      <section class="mini-help-rules">
+        <h3>⚠ プレイ中のルール</h3>
+        <p><strong>3本爪プレイ中にフックに変更できません。（その逆も）</strong></p>
+        <p>一度決めたフックの難易度は、<span data-help-max-plays>${getMaxPlays()}</span>回のプレイが終了するまで変更できません。</p>
+        <p>獲得したカプセルはプレイ終了後にまとめて開封し、景品の等級を発表します。</p>
+      </section>
 
-      <div class="mini-extra-step">
-        <b>③ キャッチ：</b>
-        下降したら爪が閉じ、カプセルを獲得口へ運ぶ。
-      </div>
-
-      <div class="mini-extra-step">
-        <b>🎁 結果：</b>
-        1人${getMaxPlays()}回。
-        カプセルの等級はプレイ終了後に発表。
-      </div>
-
-      <p style="font-size:12px">
-        移動・下降中は爪が開いたまま。
-        落とした後も開いたまま。
-      </p>
-
-      <button type="button"
-        class="mini-extra-start"
-        id="mini-begin">
-        ゲームを始める
-      </button>
+      <button type="button" class="mini-extra-start" id="mini-begin">ゲームを始める</button>
     </div>
   `;
+  overlay.setAttribute("aria-labelledby", "mini-help-title");
 
   document.body.append(overlay);
 
@@ -476,6 +530,19 @@ export function createMiniCraneFeatures({
 
   function openGuide() {
     closePanel();
+    const max = String(getMaxPlays());
+    overlay.querySelector("#mini-guide-max-plays").textContent = max;
+    overlay.querySelector("[data-help-max-plays]").textContent = max;
+    const mode = getMode() === "hook" ? "hook" : "claw";
+    overlay.querySelector("#mini-help-mode").textContent =
+      mode === "hook" ? "現在：フックモード（〇リング）" : "現在：3本爪モード";
+    for (const card of overlay.querySelectorAll("[data-help-card]")) {
+      const current = card.dataset.helpCard === mode;
+      card.dataset.current = String(current);
+      card.querySelector(".mini-help-current").hidden = !current;
+    }
+    beginButton.textContent = getPlayCount() > 0 ? "ゲームに戻る" : "ゲームを始める";
+    overlay.querySelector(".mini-extra-dialog").scrollTop = 0;
     guideOpen = true;
     overlay.hidden = false;
     beginButton.focus({ preventScroll: true });
@@ -484,7 +551,6 @@ export function createMiniCraneFeatures({
   function closeGuide() {
     guideOpen = false;
     overlay.hidden = true;
-    putSaved(GUIDE_KEY, "1");
     startAudio();
 
     document.getElementById(
@@ -513,9 +579,70 @@ export function createMiniCraneFeatures({
     }
   }, true);
 
-  if (!getSaved(GUIDE_KEY) && getPlayCount() === 0) {
-    openGuide();
+  // ページを開くたびに総合案内を表示（閲覧済みの記録に依存しない）。
+  openGuide();
+
+  // ============================================
+  // モード別の常設説明欄（ゲームの物理・抽選処理には触れない）
+  // ============================================
+  const modeGuide = document.createElement("aside");
+  modeGuide.className = "mini-mode-guide";
+  modeGuide.setAttribute("aria-labelledby", "mini-mode-guide-title");
+  modeGuide.innerHTML = `
+    <h2 id="mini-mode-guide-title">📖 遊び方・注意事項</h2>
+    <div class="mini-mode-guide-label" aria-live="polite"></div>
+    <div data-guide-mode="claw">
+      <section><h3>⚠ 注意事項</h3>
+        <p>カプセルを中央に配置したい場合は、近くの担当に申し出てください。<strong>ただし、おひとり1回までとします。</strong></p>
+        <p>確率、アームの速度等の変更は一切行いません。</p>
+      </section>
+      <section><h3>🎮 操作方法</h3>
+        <p><b>マウス：</b>画面上の「1」を長押しで横移動、「2」を長押しで縦移動します。</p>
+        <p><b>キーボード：</b>「1」を長押しで横移動、「2」を長押しで縦移動します。</p>
+        <p>カメラは基本的に自動で向きが切り替わりますが、手動切り替えも可能です。</p>
+      </section>
+      <section><h3>🎁 景品</h3>
+        <p>当たりのカプセル（1〜3等 各1個）とハズレ3個がランダムで配置されます。</p>
+      </section>
+    </div>
+    <div data-guide-mode="hook" hidden>
+      <section><h3>⚠ 注意事項</h3>
+        <p>フックの揺れの大きさ、アームの動く速度等は一切変更しません。</p>
+      </section>
+      <section><h3>🪝 フックの向き</h3>
+        <dl><dt>かんたん</dt><dd>左右のみ</dd><dt>ふつう</dt><dd>上下左右</dd><dt>むずかしい</dt><dd>上下左右・斜め</dd></dl>
+        <p><strong>一度決めた難易度はプレイ中（<span data-guide-plays>5</span>回終了まで）変更できません。</strong></p>
+      </section>
+      <section><h3>🎮 操作方法</h3>
+        <p><b>マウス：</b>画面上の「1」を長押しで横移動、「2」を長押しで縦移動します。</p>
+        <p><b>キーボード：</b>「1」を長押しで横移動、「2」を長押しで縦移動します。</p>
+      </section>
+      <section><h3>🎁 景品</h3>
+        <p>左右どちらかのカプセルに当たり（1〜3等）、もう一方にハズレがあります。</p>
+        <p>どちらも当たり、どちらもハズレにはなりません。</p>
+      </section>
+    </div>`;
+  document.body.append(modeGuide);
+  let displayedMode = null;
+  let displayedMaxPlays = null;
+  function refreshModeGuide() {
+    const mode = getMode() === "hook" ? "hook" : "claw";
+    if (displayedMode !== mode) {
+      displayedMode = mode;
+      modeGuide.querySelector(".mini-mode-guide-label").textContent =
+        mode === "hook" ? "フックモード（〇リング）" : "3本爪モード";
+      for (const block of modeGuide.querySelectorAll("[data-guide-mode]")) {
+        block.hidden = block.dataset.guideMode !== mode;
+      }
+      modeGuide.scrollTop = 0;
+    }
+    const max = getMaxPlays();
+    if (displayedMaxPlays !== max) {
+      displayedMaxPlays = max;
+      modeGuide.querySelector("[data-guide-plays]").textContent = String(max);
+    }
   }
+  refreshModeGuide();
 
   // ============================================
   // 4. 効果音システム
@@ -973,6 +1100,7 @@ export function createMiniCraneFeatures({
       wonEl.textContent = nextWins;
     }
 
+    refreshModeGuide();
     armMechanicsV14.update(delta);
     cabinetLEDV15.update(delta);
     // アーム動作音は再生しない
@@ -983,7 +1111,8 @@ export function createMiniCraneFeatures({
 
   return {
     update,
-    isGuideOpen: () => guideOpen
+    isGuideOpen: () => guideOpen,
+    openGuide
   };
 }
 

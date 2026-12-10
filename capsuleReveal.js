@@ -1,10 +1,9 @@
 
 /**
  * MINI CRANE — 景品一覧 + カプセル開封演出
- * 1等×1 / 2等×1 / 3等×1 / ハズレ×3
- *
- * 景品が決まったら PRIZE_INFO の prize を変更するだけ。
- * main.js、index.html、style.css の変更は不要。
+ * 会場用景品：1等5個 / 2等10個 / 3等15個。
+ * 開封ごとに在庫を確定し、同じ結果を再表示しても二重に減らさない。
+ * main.js、hook.js、index.html、style.css の変更は不要。
  */
 
 // ==========================================
@@ -12,11 +11,97 @@
 // ==========================================
 
 export const PRIZE_INFO = {
-  1: { label: "1等", prize: "" },
-  2: { label: "2等", prize: "" },
-  3: { label: "3等", prize: "" },
-  4: { label: "ハズレ", prize: "" }
+  1: { label: "1等", prize: "スタバラテ1袋 ＋ お菓子詰め合わせ" },
+  2: { label: "2等", prize: "シャトレーゼ サブレオショコラ1枚 ＋ キャンディ" },
+  3: { label: "3等", prize: "お菓子詰め合わせ" },
+  4: { label: "ハズレ", prize: "キャンディ1個" }
 };
+
+
+// 景品在庫は会場用の同じブラウザ・同じオリジンで共有。
+// receipt と在庫を1回の localStorage 書き込みで保存する。
+const STOCK_KEY = "mini_crane_festival_prize_stock_v1";
+const INITIAL_STOCK = Object.freeze({ 1: 5, 2: 10, 3: 15 });
+
+function newStockState() {
+  return { version: 1, remaining: { ...INITIAL_STOCK }, receipt: null };
+}
+
+function readStock() {
+  const raw = localStorage.getItem(STOCK_KEY);
+  if (raw === null) return newStockState();
+  const state = JSON.parse(raw);
+  if (state?.version !== 1 || !state.remaining ||
+      ![1, 2, 3].every(rank =>
+        Number.isInteger(state.remaining[rank]) &&
+        state.remaining[rank] >= 0 &&
+        state.remaining[rank] <= INITIAL_STOCK[rank])) {
+    throw new Error("景品在庫データが不正です。");
+  }
+  const r = state.receipt;
+  if (r !== null && (!r || !Array.isArray(r.source) ||
+      !Array.isArray(r.results) || r.source.length !== r.results.length ||
+      !r.source.every(x => [1, 2, 3, 4].includes(x)) ||
+      !r.results.every((x, i) => x === null || x === 4 || x === r.source[i]))) {
+    throw new Error("開封記録が不正です。");
+  }
+  return state;
+}
+
+function writeStock(state) {
+  localStorage.setItem(STOCK_KEY, JSON.stringify(state));
+}
+
+function prepareReceipt(source) {
+  const state = readStock();
+  if (state.receipt) {
+    if (JSON.stringify(state.receipt.source) !== JSON.stringify(source)) {
+      throw new Error("前のプレイヤーの開封記録が残っています。スタッフに確認してください。");
+    }
+  } else {
+    state.receipt = { source: [...source], results: source.map(() => null) };
+    writeStock(state);
+  }
+  return state.receipt.results.map((x, i) => x ?? source[i]);
+}
+
+function settleCapsule(i) {
+  const state = readStock();
+  const receipt = state.receipt;
+  if (!receipt || i < 0 || i >= receipt.source.length) {
+    throw new Error("開封記録がありません。");
+  }
+  if (receipt.results[i] !== null) return receipt.results[i];
+  const nominal = receipt.source[i];
+  const rank = nominal !== 4 && state.remaining[nominal] > 0 ? nominal : 4;
+  if (rank !== 4) state.remaining[rank]--;
+  receipt.results[i] = rank;
+  writeStock(state);
+  refreshPrizeBoard();
+  return rank;
+}
+
+function finishReceipt() {
+  const state = readStock();
+  state.receipt = null;
+  writeStock(state);
+}
+
+function refreshPrizeBoard() {
+  let state;
+  try { state = readStock(); } catch { state = null; }
+  for (const rank of [1, 2, 3]) {
+    const el = document.getElementById(`mini-prize-stock-${rank}`);
+    if (!el) continue;
+    const n = state?.remaining[rank];
+    el.textContent = n === undefined ? "確認不可" : n === 0 ? "終了" : `残り ${n}個`;
+    el.classList.toggle("is-sold-out", n === 0);
+  }
+  const total = document.getElementById("mini-prize-stock-total");
+  if (total) total.textContent = state
+    ? `当たり景品：残り ${[1, 2, 3].reduce((n, r) => n + state.remaining[r], 0)} / 30個`
+    : "在庫を読み込めません。スタッフに確認してください。";
+}
 
 function rankLabel(rank) {
   return PRIZE_INFO[rank]?.label ?? "不明";
@@ -52,10 +137,11 @@ function installPrizeBoard() {
       right: 13px;
       z-index: 8;
       box-sizing: border-box;
-      width: 244px;
+      width: 320px;
       max-width: calc(100vw - 20px);
+      max-height: calc(100dvh - 112px);
+      overflow-y: auto;
       padding: 0;
-      overflow: hidden;
       border: 1px solid rgba(255,255,255,.95);
       border-radius: 15px;
       color: #59446a;
@@ -70,10 +156,10 @@ function installPrizeBoard() {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
-      padding: 10px 12px;
+      gap: 8px;
+      padding: 13px 15px;
       cursor: pointer;
-      font-size: 13px;
+      font-size: 18px;
       font-weight: 900;
       list-style: none;
       user-select: none;
@@ -99,27 +185,28 @@ function installPrizeBoard() {
 
     .mini-prize-board-list {
       display: grid;
-      gap: 6px;
-      padding: 0 10px 10px;
+      gap: 8px;
+      padding: 0 12px 12px;
       margin: 0;
       list-style: none;
     }
 
     .mini-prize-board-item {
       display: flex;
-      gap: 8px;
+      gap: 10px;
       align-items: center;
       min-width: 0;
-      padding: 7px 8px;
+      padding: 10px 10px;
+      line-height: 1.45;
       border-radius: 9px;
       background: #f5edf8;
-      font-size: 12px;
+      font-size: 15px;
     }
 
     .mini-prize-board-rank {
       flex: 0 0 auto;
-      min-width: 42px;
-      padding: 4px 6px;
+      min-width: 58px;
+      padding: 6px 8px;
       border-radius: 7px;
       text-align: center;
       font-weight: 900;
@@ -148,9 +235,26 @@ function installPrizeBoard() {
       font-weight: 750;
     }
 
+    .mini-prize-board-stock {
+      display: block;
+      margin-top: 5px;
+      font-size: 20px;
+      font-variant-numeric: tabular-nums;
+      font-weight: 900;
+      color: #71408b;
+    }
+    .mini-prize-board-stock.is-sold-out {
+      color: #a34b55;
+    }
+    .mini-prize-board-total {
+      padding: 3px 14px 8px;
+      font-size: 16px;
+      font-weight: 900;
+    }
+
     .mini-prize-board-note {
-      padding: 0 11px 10px;
-      font-size: 10px;
+      padding: 0 14px 13px;
+      font-size: 12px;
       line-height: 1.5;
       color: #81708d;
     }
@@ -159,12 +263,32 @@ function installPrizeBoard() {
       color: #777b88;
     }
 
+    /* On wide screens keep the stock visible beside the opening dialog. */
+    @media (min-width: 1200px) {
+      body:has(#capsule-reveal:not([hidden])) .mini-prize-board {
+        z-index: 21;
+        pointer-events: none;
+      }
+    }
+
+    @media (min-width: 721px) and (max-width: 1199px) {
+      .mini-prize-board {
+        top: 116px;
+        width: min(300px, 34vw);
+        max-height: calc(100dvh - 136px);
+      }
+      .mini-prize-board-item { font-size: 14px; padding: 8px; gap: 7px; }
+      .mini-prize-board-rank { min-width: 48px; padding: 5px; }
+      .mini-prize-board-stock { font-size: 18px; }
+    }
+
     @media (max-width: 720px) {
       .mini-prize-board {
         top: 85px;
         right: 7px;
-        width: 205px;
-        max-width: 58vw;
+        width: 245px;
+        max-width: 64vw;
+        max-height: calc(100dvh - 225px);
       }
 
       .mini-prize-board > summary {
@@ -175,8 +299,13 @@ function installPrizeBoard() {
       .mini-prize-board-item {
         gap: 5px;
         padding: 6px;
-        font-size: 11px;
+        font-size: 12px;
       }
+
+      .mini-prize-board-stock { font-size: 15px; }
+      .mini-prize-board-total { font-size: 12px; }
+      .mini-prize-board-note { font-size: 10px; }
+      .mini-prize-board-list { gap: 5px; padding: 0 8px 8px; }
 
       .mini-prize-board-rank {
         min-width: 37px;
@@ -217,9 +346,13 @@ function installPrizeBoard() {
     const name = document.createElement("span");
     name.className = "mini-prize-board-name";
 
-    name.textContent = rank === 4
-      ? "景品なし"
-      : info.prize || "景品未定";
+    name.textContent = info.prize || "景品未定";
+    if (rank !== 4) {
+      const remaining = document.createElement("span");
+      remaining.className = "mini-prize-board-stock";
+      remaining.id = `mini-prize-stock-${rank}`;
+      name.appendChild(remaining);
+    }
 
     item.append(badge, name);
     list.appendChild(item);
@@ -228,12 +361,17 @@ function installPrizeBoard() {
   const note = document.createElement("div");
   note.className = "mini-prize-board-note";
 
-  note.textContent =
-    "封入数：1～3等は各1個、ハズレ3個。" +
-    "中身は開封まで秘密！";
-
-  board.append(list, note);
+  note.textContent = "景品はなくなり次第終了。ハズレでもキャンディ1個！";
+  const total = document.createElement("div");
+  total.id = "mini-prize-stock-total";
+  total.className = "mini-prize-board-total";
+  total.setAttribute("aria-live", "polite");
+  board.append(list, total, note);
   document.body.appendChild(board);
+  refreshPrizeBoard();
+  window.addEventListener("storage", event => {
+    if (event.key === STOCK_KEY || event.key === null) refreshPrizeBoard();
+  });
 }
 
 // ==========================================
@@ -289,6 +427,26 @@ export function createCapsuleReveal({
 
   // 景品一覧の表示を追加
   installPrizeBoard();
+
+  // スタッフが披露終了後に開発者ツールから実行するローカル初期化。
+  // 通常のゲーム画面にリセットボタンを設置しない。
+  window.resetMiniCranePrizeStock = () => {
+    try {
+      const plays = Number(localStorage.getItem("mini_claw_current_player_plays_v2") || "0");
+      const wins = JSON.parse(localStorage.getItem("mini_claw_current_player_wins_v2") || "[]");
+      if (!overlay.hidden || plays !== 0 || !Array.isArray(wins) || wins.length) {
+        window.alert("先に開封・結果発表を終えて「次の人へ」を押してください。");
+        return false;
+      }
+      if (window.prompt("景品在庫を5・10・15に戻す場合は「在庫初期化」と入力") !== "在庫初期化") return false;
+      writeStock(newStockState());
+      refreshPrizeBoard();
+      return true;
+    } catch (error) {
+      window.alert(`在庫初期化に失敗：${error.message}`);
+      return false;
+    }
+  };
 
   let ranks = [];
   let index = 0;
@@ -388,10 +546,17 @@ export function createCapsuleReveal({
   function openCapsule() {
     if (phase !== "closed") return;
 
+    let rank;
+    try {
+      rank = settleCapsule(index);
+      ranks[index] = rank;
+    } catch (error) {
+      hint.textContent = `在庫確認エラー：${error.message} スタッフにお知らせください。`;
+      return;
+    }
+
     phase = "opening";
     capsule.disabled = true;
-
-    const rank = ranks[index];
     const info = PRIZE_INFO[rank];
 
     ticket.textContent = rankLabel(rank);
@@ -426,7 +591,7 @@ export function createCapsuleReveal({
           "😢 ハズレ！";
 
         hint.textContent =
-          "今回はハズレ！ 次のカプセルにも期待！";
+          "獲得景品：キャンディ1個";
 
       } else {
         // 1〜3等
@@ -472,6 +637,14 @@ export function createCapsuleReveal({
   nextPlayer.addEventListener("click", () => {
     if (phase !== "summary") return;
 
+    // 結果確定済みの受領記録は次のプレイヤーに交代する時だけ破棄。
+    // 保存できなければ交代せず、再試行可能にする。
+    try {
+      finishReceipt();
+    } catch (error) {
+      window.alert(`在庫保存に失敗：${error.message}`);
+      return;
+    }
     hide();
     onNextPlayer();
   });
@@ -492,6 +665,13 @@ export function createCapsuleReveal({
         v >= 1 &&
         v <= 4
     );
+
+    try {
+      ranks = prepareReceipt(ranks);
+    } catch (error) {
+      window.alert(`景品在庫の確認に失敗しました：${error.message} スタッフにお知らせください。`);
+      return;
+    }
 
     index = 0;
     overlay.hidden = false;

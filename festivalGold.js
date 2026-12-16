@@ -19,7 +19,8 @@ export function advanceGold({completed = 0, claw = true, stock = true, random = 
   const before = Math.floor(v.completed / GOLD_RULES.interval);
   if (claw) { v.completed += completed; v.offer = false; }
   v.pending = false;
-  if (v.claimed || !stock) v.offer = false;
+  v.claimed = false;
+  if (!stock) v.offer = false;
   else if (claw) for (let i = before; i < Math.floor(v.completed / GOLD_RULES.interval); i++) {
     if (random() < GOLD_RULES.appearance) v.offer = true;
   }

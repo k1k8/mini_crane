@@ -14,8 +14,8 @@ import { GOLD_RANK, GOLD_KEY, readGold } from "./festivalGold.js?v=festival-gold
 
 export const PRIZE_INFO = {
   5: { label: "特賞", prize: "金カプセル限定景品（スタッフへ結果を提示）" },
-  1: { label: "1等", prize: "スタバラテ1袋 ＋ お菓子詰め合わせ" },
-  2: { label: "2等", prize: "シャトレーゼ サブレオショコラ1枚 ＋ キャンディ" },
+  1: { label: "1等", prize: "ラテ2袋 ＋ お菓子詰め合わせ" },
+  2: { label: "2等", prize: "シャトレーゼ パイショコラ1枚 ＋詰め合わせ" },
   3: { label: "3等", prize: "お菓子詰め合わせ" },
   4: { label: "ハズレ", prize: "キャンディ1個" }
 };

@@ -24,7 +24,7 @@ export const PRIZE_INFO = {
 // 景品在庫は会場用の同じブラウザ・同じオリジンで共有。
 // receipt と在庫を1回の localStorage 書き込みで保存する。
 const STOCK_KEY = "mini_crane_festival_prize_stock_v1";
-const INITIAL_STOCK = Object.freeze({ 1: 5, 2: 10, 3: 15, 5: 1 });
+const INITIAL_STOCK = Object.freeze({ 1: 5, 2: 10, 3: 15, 5: 3 });
 
 function newStockState() {
   return { version: 1, remaining: { ...INITIAL_STOCK }, receipt: null };

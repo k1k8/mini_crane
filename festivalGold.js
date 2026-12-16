@@ -1,6 +1,6 @@
 // 会場専用：金カプセルは同一ブラウザの本番景品在庫につき1個。
 export const GOLD_RANK = 5;
-export const GOLD_RULES = Object.freeze({ interval: 5, appearance: 1.00, grab: 1.0, lift: 1.0, carry: 1.0 });
+export const GOLD_RULES = Object.freeze({ interval: 5, appearance: 1.0, grab: 1.0, lift: 1.0, carry: 1.0 });
 export const GOLD_KEY = "mini_crane_festival_gold_v1";
 const initial = () => ({ version: 1, completed: 0, offer: false, claimed: false, pending: false });
 export function readGold(storage = localStorage) {

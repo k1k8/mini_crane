@@ -10,7 +10,10 @@
 // 1. 景品設定
 // ==========================================
 
+import { GOLD_RANK, GOLD_KEY, readGold } from "./festivalGold.js?v=festival-gold1";
+
 export const PRIZE_INFO = {
+  5: { label: "特賞", prize: "金カプセル限定景品（スタッフへ結果を提示）" },
   1: { label: "1等", prize: "スタバラテ1袋 ＋ お菓子詰め合わせ" },
   2: { label: "2等", prize: "シャトレーゼ サブレオショコラ1枚 ＋ キャンディ" },
   3: { label: "3等", prize: "お菓子詰め合わせ" },
@@ -21,7 +24,7 @@ export const PRIZE_INFO = {
 // 景品在庫は会場用の同じブラウザ・同じオリジンで共有。
 // receipt と在庫を1回の localStorage 書き込みで保存する。
 const STOCK_KEY = "mini_crane_festival_prize_stock_v1";
-const INITIAL_STOCK = Object.freeze({ 1: 5, 2: 10, 3: 15 });
+const INITIAL_STOCK = Object.freeze({ 1: 5, 2: 10, 3: 15, 5: 1 });
 
 function newStockState() {
   return { version: 1, remaining: { ...INITIAL_STOCK }, receipt: null };
@@ -31,8 +34,10 @@ function readStock() {
   const raw = localStorage.getItem(STOCK_KEY);
   if (raw === null) return newStockState();
   const state = JSON.parse(raw);
+  // 既存の1〜3等在庫を保持したまま特賞だけ追加。
+  if (state?.version === 1 && state.remaining && !(5 in state.remaining)) state.remaining[5] = 1;
   if (state?.version !== 1 || !state.remaining ||
-      ![1, 2, 3].every(rank =>
+      ![1, 2, 3, 5].every(rank =>
         Number.isInteger(state.remaining[rank]) &&
         state.remaining[rank] >= 0 &&
         state.remaining[rank] <= INITIAL_STOCK[rank])) {
@@ -41,11 +46,15 @@ function readStock() {
   const r = state.receipt;
   if (r !== null && (!r || !Array.isArray(r.source) ||
       !Array.isArray(r.results) || r.source.length !== r.results.length ||
-      !r.source.every(x => [1, 2, 3, 4].includes(x)) ||
+      !r.source.every(x => [1, 2, 3, 4, 5].includes(x)) ||
       !r.results.every((x, i) => x === null || x === 4 || x === r.source[i]))) {
     throw new Error("開封記録が不正です。");
   }
   return state;
+}
+
+export function hasGrandPrizeStock() {
+  try { return readStock().remaining[GOLD_RANK] > 0; } catch { return false; }
 }
 
 function writeStock(state) {
@@ -73,7 +82,7 @@ function settleCapsule(i) {
   }
   if (receipt.results[i] !== null) return receipt.results[i];
   const nominal = receipt.source[i];
-  const rank = nominal !== 4 && state.remaining[nominal] > 0 ? nominal : 4;
+  const rank = nominal !== 4 && state.remaining[nominal] > 0 && (nominal !== GOLD_RANK || readGold()?.pending) ? nominal : 4;
   if (rank !== 4) state.remaining[rank]--;
   receipt.results[i] = rank;
   writeStock(state);
@@ -87,19 +96,19 @@ function finishReceipt() {
   writeStock(state);
 }
 
-function refreshPrizeBoard() {
+export function refreshPrizeBoard() {
   let state;
   try { state = readStock(); } catch { state = null; }
-  for (const rank of [1, 2, 3]) {
+  for (const rank of [5, 1, 2, 3]) {
     const el = document.getElementById(`mini-prize-stock-${rank}`);
     if (!el) continue;
-    const n = state?.remaining[rank];
+    const n = rank === GOLD_RANK && readGold()?.claimed ? 0 : state?.remaining[rank];
     el.textContent = n === undefined ? "確認不可" : n === 0 ? "終了" : `残り ${n}個`;
     el.classList.toggle("is-sold-out", n === 0);
   }
   const total = document.getElementById("mini-prize-stock-total");
   if (total) total.textContent = state
-    ? `当たり景品：残り ${[1, 2, 3].reduce((n, r) => n + state.remaining[r], 0)} / 30個`
+    ? `当たり景品：残り ${[1, 2, 3].reduce((n, r) => n + state.remaining[r], 0) + (readGold()?.claimed ? 0 : state.remaining[5])} / 31個`
     : "在庫を読み込めません。スタッフに確認してください。";
 }
 
@@ -332,7 +341,7 @@ function installPrizeBoard() {
   const list = document.createElement("ul");
   list.className = "mini-prize-board-list";
 
-  for (const rank of [1, 2, 3, 4]) {
+  for (const rank of [5, 1, 2, 3, 4]) {
     const info = PRIZE_INFO[rank];
 
     const item = document.createElement("li");
@@ -370,7 +379,7 @@ function installPrizeBoard() {
   document.body.appendChild(board);
   refreshPrizeBoard();
   window.addEventListener("storage", event => {
-    if (event.key === STOCK_KEY || event.key === null) refreshPrizeBoard();
+    if (event.key === STOCK_KEY || event.key === GOLD_KEY || event.key === null) refreshPrizeBoard();
   });
 }
 
@@ -438,8 +447,11 @@ export function createCapsuleReveal({
         window.alert("先に開封・結果発表を終えて「次の人へ」を押してください。");
         return false;
       }
-      if (window.prompt("景品在庫を5・10・15に戻す場合は「在庫初期化」と入力") !== "在庫初期化") return false;
-      writeStock(newStockState());
+      if (window.prompt("通常景品在庫を5・10・15に戻す場合は「在庫初期化」と入力") !== "在庫初期化") return false;
+      const resetStock = newStockState();
+      // 通常景品の在庫初期化でも、会場限定の特賞は復活させない。
+      if (readGold()?.claimed) resetStock.remaining[GOLD_RANK] = 0;
+      writeStock(resetStock);
       refreshPrizeBoard();
       return true;
     } catch (error) {
@@ -472,6 +484,7 @@ export function createCapsuleReveal({
     summary.hidden = true;
 
     capsule.classList.remove("is-open");
+    capsule.classList.toggle("is-gold", ranks[index] === GOLD_RANK);
     capsule.disabled = false;
 
     ticket.textContent = "？";
@@ -482,7 +495,7 @@ export function createCapsuleReveal({
       `${index + 1} / ${ranks.length}`;
 
     hint.textContent =
-      "黒カプセルをタップして開封！";
+      ranks[index] === GOLD_RANK ? "金カプセルをタップして特賞を開封！" : "黒カプセルをタップして開封！";
 
     next.hidden = true;
 
@@ -576,7 +589,7 @@ export function createCapsuleReveal({
 
       rankResult.className =
         `reveal-rank ${
-          rank === 1
+          rank === GOLD_RANK ? "is-gold" : rank === 1
             ? "is-first"
             : rank === 2
               ? "is-second"
@@ -663,7 +676,7 @@ export function createCapsuleReveal({
       v =>
         Number.isInteger(v) &&
         v >= 1 &&
-        v <= 4
+        v <= GOLD_RANK
     );
 
     try {

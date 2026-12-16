@@ -1,5 +1,6 @@
-import { createCapsuleReveal } from "./capsuleReveal.js";
-import { createHookMode } from "./hook.js";
+import { createCapsuleReveal, hasGrandPrizeStock, refreshPrizeBoard } from "./capsuleReveal.js?v=festival-gold1";
+import { GOLD_RANK, readGold, advanceGold, reserveGold, goldOutcome } from "./festivalGold.js?v=festival-gold1";
+import { createHookMode } from "./hook.js?v=festival-gold2";
 import { createCraneCamera, createCameraViewControls } from "./camera.js";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -7,7 +8,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 import {
   readMiniCraneAdminSettings
-} from "./miniFeatures.js";
+} from "./miniFeatures.js?v=festival-gold1";
 
 const CRANE_ADMIN = readMiniCraneAdminSettings();
 
@@ -395,14 +396,15 @@ function shuffledRanks() {
 function createCapsule(x, z, rank, index) {
   const group = new THREE.Group();
   // 不透明素材（transparent:false）なので内部の文字は透けない。
+  const gold = rank === GOLD_RANK;
   const upperMat = new THREE.MeshStandardMaterial({
-    color: 0x191b22, metalness: 0.15, roughness: 0.20
+    color: gold ? 0xffc438 : 0x191b22, metalness: gold ? 0.72 : 0.15, roughness: 0.20
   });
   const lowerMat = new THREE.MeshStandardMaterial({
-    color: 0x090a0e, metalness: 0.08, roughness: 0.33
+    color: gold ? 0xd89414 : 0x090a0e, metalness: gold ? 0.65 : 0.08, roughness: 0.33
   });
   const seamMat = new THREE.MeshStandardMaterial({
-    color: 0x484b56, metalness: 0.30, roughness: 0.32
+    color: gold ? 0xffed8d : 0x484b56, metalness: gold ? 0.65 : 0.30, roughness: 0.32
   });
 
   // 上下半球は両方とも完全に不透明。
@@ -445,7 +447,7 @@ function createCapsule(x, z, rank, index) {
   const text = new THREE.Mesh(
     new THREE.PlaneGeometry(0.22, 0.11),
     new THREE.MeshBasicMaterial({
-      map: labelTexture(rank === 4 ? "ハズレ": `${rank}等`, { background: "#ffe8a0", color: "#15151a", size: 56, border: "#fff1c8" }),
+      map: labelTexture(gold ? "特賞" : rank === 4 ? "ハズレ": `${rank}等`, { background: "#ffe8a0", color: "#15151a", size: 56, border: "#fff1c8" }),
       side: THREE.DoubleSide
     })
   );
@@ -458,7 +460,7 @@ function createCapsule(x, z, rank, index) {
   group.rotation.y = (index % 2 ? -1 : 1) * (0.08 + index * 0.04);
   clawCapsuleLayer.add(group);
   return {
-    group, rank, rankText: rank === 4 ? "ハズレ":  `${rank}等`, state: "floor",
+    group, rank, rankText: gold ? "特賞" : rank === 4 ? "ハズレ": `${rank}等`, state: "floor", goldDelivery: false,
     vx: 0, vy: 0, vz: 0, spin: 0,
     lastFloorX: x, lastFloorZ: z, homeX: x, homeZ: z
   };
@@ -488,6 +490,7 @@ function saveCapsuleScene() {
     const data = prizes.map(prize => ({
       rank: prize.rank,
       state: prize.state,
+      goldDelivery: prize.goldDelivery === true,
       x: prize.group.position.x,
       y: prize.group.position.y,
       z: prize.group.position.z,
@@ -521,7 +524,11 @@ function loadCapsuleScene() {
     }
 
     // 1等1個・2等1個・3等1個・ハズレ3個
-    const expectedRanks = [1, 2, 3, 4, 4, 4];
+    const gold = readGold();
+    const expectedRanks = saved.capsules.some(c => c.rank === GOLD_RANK)
+      ? [1, 2, 3, 4, 4, GOLD_RANK] : [1, 2, 3, 4, 4, 4];
+    if (expectedRanks.includes(GOLD_RANK) && !(gold?.offer || gold?.pending)) return null;
+    if (!expectedRanks.includes(GOLD_RANK) && gold?.offer && !gold.claimed && hasGrandPrizeStock()) return null;
 
     const ranks = saved.capsules
       .map(c => c.rank)
@@ -559,6 +566,8 @@ function populatePrizes(fresh = false) {
       const z = item.state === 'held' && Number.isFinite(item.lastFloorZ) ? item.lastFloorZ : item.z;
       const prize = createCapsule(x, z, item.rank, i);
       prize.state = item.state === 'held' ? 'floor' : item.state;
+      if (item.rank === GOLD_RANK && readGold()?.claimed) prize.state = 'won';
+      prize.goldDelivery = item.state === 'falling' && item.goldDelivery === true;
       prize.group.position.y = item.state === 'held' ? CAPSULE_CENTER_Y : item.y;
       prize.group.rotation.set(item.rx || 0, item.ry || 0, item.rz || 0);
       prize.vx = Number.isFinite(item.vx) ? item.vx : 0;
@@ -571,6 +580,9 @@ function populatePrizes(fresh = false) {
     });
   } else {
     const ranks = shuffledRanks();
+    const gold = readGold();
+    // ハズレ1個を金に置き換える。景品総数・中央寄せ配置は従来の6個を維持。
+    if (gold?.offer && !gold.claimed && hasGrandPrizeStock()) ranks[ranks.indexOf(4)] = GOLD_RANK;
     const locations = scatterPositions(6);
     prizes = locations.map((p, i) => createCapsule(p.x, p.z, ranks[i], i));
   }
@@ -850,6 +862,8 @@ const HELD_CAPSULE_LOWER = 0.10;
 
 let HOLD_CHANCE = CRANE_ADMIN.holdPercent / 100;
 let willSlip = false;
+let goldCarrySlip = false;
+let goldReturnStart = 0;
 
 // ★ 一人5回まで。②を離してアームを動かした時点で1回消費。
 // 現在の回数は同じブラウザ内に保存され、ページ更新でも戻らない。
@@ -899,7 +913,7 @@ function loadWonRanks() {
       .filter(v =>
         Number.isInteger(v) &&
         v >= 1 &&
-        v <= 4
+        v <= GOLD_RANK
       )
       .slice(0, MAX_PLAYS);
 
@@ -909,6 +923,8 @@ function loadWonRanks() {
 }
 
 let wonRanks = loadWonRanks();
+// 獲得直後にリロードしても特賞の受領記録を復旧する。
+if (readGold()?.pending && !wonRanks.includes(GOLD_RANK)) { wonRanks.push(GOLD_RANK); saveWonRanks(); }
 score = wonRanks.length;
 scoreEl.textContent = String(score);
 function saveWonRanks() {
@@ -1037,13 +1053,13 @@ function startNextPlayer() {
   // 開封結果を確認して「次の人へ」を押したときだけ新しい5回にする。
 
   
+// 5回分の完了を数えるのは3本爪のみ。次の人への交代時に出現抽選。
+  const wasClaw = !hookMode?.isHook();
+  advanceGold({ completed: playCount, claw: wasClaw, stock: hasGrandPrizeStock() });
 // 次のプレイヤーから新しい回数設定を適用
 MAX_PLAYS = CRANE_ADMIN.maxPlays;
 
-localStorage.setItem(
-  ACTIVE_PLAYS_KEY,
-  String(MAX_PLAYS)
-);
+try { localStorage.setItem(ACTIVE_PLAYS_KEY, String(MAX_PLAYS)); } catch {}
 
   playCount = 0;
   savePlayCount();
@@ -1052,6 +1068,7 @@ localStorage.setItem(
   sessionRevealStarted = false;
   hookMode?.resetForNextPlayer();
   resetGame(true);
+  refreshPrizeBoard();
   // 開封・結果発表を終えて次の人に交代した時点で既存の「？」を表示。
   miniFeatures.openGuide?.();
 }
@@ -1061,7 +1078,7 @@ function maybeStartReveal() {
       isPrizeMoving()) return;
   sessionRevealStarted = true;
   setControlsEnabled(false);
-  setStatus(`${MAX_PLAYS}回終了！ 獲得した黒カプセルをまとめて開封しよう！`);
+  setStatus(`${MAX_PLAYS}回終了！ 獲得したカプセルをまとめて開封しよう！`);
   reveal.show([...wonRanks]);
 }
 setControlsEnabled(true);
@@ -1174,7 +1191,7 @@ let miniFeatures = {
 
 // main.js の実行・描画を先に開始し、UIモジュールを後から読み込む。
 // 古いminiFeatures.jsでもゲーム機本体が消えない。
-import("./miniFeatures.js")
+import("./miniFeatures.js?v=festival-gold1")
   .then(mod => {
     if (typeof mod.createMiniCraneFeatures === "function") {
       try {
@@ -1225,7 +1242,9 @@ import("./miniFeatures.js")
             !reveal.isVisible(),
           getPrizes: () => prizes,
           capsuleY: CAPSULE_CENTER_Y,
-          saveCapsules: saveCapsuleScene
+          saveCapsules: saveCapsuleScene,
+          getMode: () => hookMode?.isHook() ? "hook" : "claw",
+          setMode: mode => hookMode?.setMode?.(mode) === true
         });
       } catch (error) {
         console.error("管理者機能の初期化エラー:", error);
@@ -1251,6 +1270,7 @@ function syncModeScene() {
 // フック側で初期化エラーが起きても、3本爪側の描画は止めない。
 try {
 hookMode = createHookMode({
+  resumeMode: playCount > 0 || wonRanks.length > 0,
   THREE,
   machine,
   crane,
@@ -1322,9 +1342,9 @@ if (ENABLE_HOOK_GLB) {
     error => console.warn('hook.glb を読めませんでした。仮リングを使用します', error)
   );
 }
-// リロード直後も選択モードの表示を復元。
+// 新規プレイヤーは3本爪、途中の再読み込みは選択モードの表示を復元。
 syncModeScene();
-// 保存モードがHOOKだった場合も最初から近い視点で表示する。
+// 途中のHOOK再開時も対応する視点で表示する。
 cameraSystem.setMode(hookMode.isHook() ? "hook" : "claw", {
   view: cameraControls.isAuto() ? "front" : cameraSystem.getView(),
   instant: true
@@ -1367,6 +1387,15 @@ function tryGrab() {
     return;
   }
 
+  let outcome = null;
+  if (target.rank === GOLD_RANK) {
+    outcome = goldOutcome();
+    if (outcome === 'miss') {
+      heldPrize = null; willSlip = false; goldCarrySlip = false;
+      setStatus("惜しい！ 金カプセルをつかめなかった！");
+      return;
+    }
+  }
   target.state = "held";
   target.lastFloorX = target.group.position.x;
   target.lastFloorZ = target.group.position.z;
@@ -1383,8 +1412,15 @@ function tryGrab() {
   saveCapsuleScene();
 
   // 位置判定に合格した場合だけ、従来どおり35%の保持抽選をする。
-  willSlip = Math.random() >= HOLD_CHANCE;
-  setStatus("黒カプセルをつかめた！ 持ち上げ中…");
+  if (target.rank === GOLD_RANK) {
+    willSlip = outcome === 'grab';
+    goldCarrySlip = outcome === 'lift';
+    target.goldDelivery = outcome === 'carry';
+  } else {
+    willSlip = Math.random() >= HOLD_CHANCE;
+    goldCarrySlip = false;
+  }
+  setStatus(target.rank === GOLD_RANK ? "金カプセルをつかめた！ 持ち上げ中…" : "黒カプセルをつかめた！ 持ち上げ中…");
 }
 
 function moveTowards(value, target, step) {
@@ -1392,6 +1428,11 @@ function moveTowards(value, target, step) {
 }
 function releaseHeldPrize(message = "カプセルを獲得口へ落としています…") {
   if (!heldPrize) return;
+  // 運搬成功の金カプセルは獲得口中央へ。失敗落下は通常の物理で床へ。
+  if (heldPrize.rank === GOLD_RANK && heldPrize.goldDelivery && state === "releasing") {
+    heldPrize.group.position.x = CHUTE_X;
+    heldPrize.group.position.z = CHUTE_Z;
+  }
   heldPrize.state = "falling";
   heldPrize.vy = 0;
   const overChute = withinChuteOpening(heldPrize.group.position.x, heldPrize.group.position.z);
@@ -1401,7 +1442,7 @@ function releaseHeldPrize(message = "カプセルを獲得口へ落としてい�
   heldPrize.spin = (Math.random() - 0.5) * 1.4;
   saveCapsuleScene();
   heldPrize = null;
-  willSlip = false;
+  willSlip = false; goldCarrySlip = false;
   setStatus(message);
 }
 function resetGame(newPlayer = false) {
@@ -1416,7 +1457,7 @@ function resetGame(newPlayer = false) {
   score = wonRanks.length;
   scoreEl.textContent = String(score);
   heldPrize = null;
-  willSlip = false;
+  willSlip = false; goldCarrySlip = false;
   horizontalInput = null;
   verticalInput = null;
   horizontalVelocity = 0;
@@ -1438,7 +1479,7 @@ function resetGame(newPlayer = false) {
   setClawOpen(1); // 景品を離したあとも開いたまま
   setControlsEnabled(true);
   setStatus(hasPlaysLeft()
-    ? `① 横を長押し！ 残り${MAX_PLAYS - playCount}回`
+    ? (!hookMode?.isHook() && prizes.some(p => p.rank === GOLD_RANK && p.state === "floor") ? `✨ 金カプセル出現！ ① 横を長押し！ 残り${MAX_PLAYS - playCount}回` : `① 横を長押し！ 残り${MAX_PLAYS - playCount}回`)
     : `${MAX_PLAYS}回終了！ 開封結果を確認しよう`);
   updateRope();
 }
@@ -1533,6 +1574,7 @@ function updateGame(delta) {
         state = "returning";
         stateTime = 0;
         autoReturnVelocity = 0;
+        goldReturnStart = Math.hypot(HOME_X - crane.position.x, HOME_Z - crane.position.z);
         if (heldPrize) setStatus("獲得口へ運んでいます…");
       }
     }
@@ -1542,6 +1584,9 @@ function updateGame(delta) {
     const dx = HOME_X - crane.position.x;
     const dz = HOME_Z - crane.position.z;
     const distance = Math.hypot(dx, dz);
+    if (heldPrize?.rank === GOLD_RANK && goldCarrySlip && distance <= Math.max(0.001, goldReturnStart * 0.55)) {
+      releaseHeldPrize("あっ！ 金カプセルが運搬途中で落ちちゃった！");
+    }
     autoReturnVelocity = Math.min(AUTO_SPEED, autoReturnVelocity + AUTO_ACCEL * delta);
 
     if (distance <= 0.001) {
@@ -1579,7 +1624,7 @@ function updateGame(delta) {
       if (!prizes.some(p => p.state === "falling")) {
         setStatus(hasPlaysLeft()
           ? `① 横を長押し！ 残り${MAX_PLAYS - playCount}回`
-          : `${MAX_PLAYS}回のプレイが終了！ 黒カプセルを開封しよう！`);
+          : `${MAX_PLAYS}回のプレイが終了！ カプセルを開封しよう！`);
       }
     }
   }
@@ -1707,6 +1752,14 @@ function collideCapsules() {
 }
 
 function awardCapsule(prize) {
+  if (prize.rank === GOLD_RANK && (!prize.goldDelivery || !hasGrandPrizeStock() || !reserveGold())) {
+    // 失敗判定で偶然獲得口に落下しても特賞は発生しない。
+    prize.group.position.set(prize.lastFloorX, CAPSULE_CENTER_Y, prize.lastFloorZ);
+    prize.state = 'floor'; prize.goldDelivery = false;
+    prize.vx = prize.vy = prize.vz = 0;
+    saveCapsuleScene();
+    return;
+  }
   prize.state = 'won';
   prize.group.visible = false;
   prize.vx = prize.vy = prize.vz = 0;
@@ -1714,7 +1767,8 @@ function awardCapsule(prize) {
   saveWonRanks();
   score = wonRanks.length;
   scoreEl.textContent = String(score);
-  setStatus(`GET! 🎉 黒カプセル獲得！ 合計${score}個（等級は終了後に発表）`);
+  setStatus(prize.rank === GOLD_RANK ? "🏆 GOLD GET！ 特賞カプセル獲得！ 結果画面をスタッフに見せてね！" : `GET! 🎉 黒カプセル獲得！ 合計${score}個（等級は終了後に発表）`);
+  if (prize.rank === GOLD_RANK) refreshPrizeBoard();
   saveCapsuleScene();
   setControlsEnabled(true);
 }
@@ -1765,6 +1819,7 @@ function updatePrizes(delta) {
         } else {
           prize.vy = 0;
           prize.state = 'floor';
+          if (prize.rank === GOLD_RANK) prize.goldDelivery = false;
         }
         prize.group.rotation.x *= 0.4;
         prize.group.rotation.z *= 0.4;

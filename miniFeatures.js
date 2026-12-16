@@ -477,7 +477,7 @@ export function createMiniCraneFeatures({
     <div class="mini-extra-dialog mini-help-dialog">
       <h2 id="mini-help-title">🎮 MINI CRANE の遊び方</h2>
       <div id="mini-help-mode" class="mini-mode-guide-label"></div>
-      <p class="mini-help-intro">おひとり <strong><span id="mini-guide-max-plays">${getMaxPlays()}</span>回</strong>まで。<br>3本爪・フック（〇リング）の2種類から選んで遊べます。</p>
+      <p class="mini-help-intro">おひとり <strong><span id="mini-guide-max-plays">${getMaxPlays()}</span>回</strong>まで。<br>通常は3本爪です。<br><strong>フック（〇リング）で遊びたい方は、最初のプレイ前に近くのチームメンバーにお声がけください。</strong></p>
 
       <section class="mini-help-common">
         <h3>🎮 操作方法（共通）</h3>
@@ -497,7 +497,7 @@ export function createMiniCraneFeatures({
           <p>カプセルを中央に配置したい場合は、近くの担当に申し出てください。ただし、おひとり1回までとします。</p>
           <p>確率、アームの速度等の変更は一切行いません。</p>
           <h4>🎁 景品</h4>
-          <p>1〜3等の当たりカプセル各1個と、ハズレ3個がランダムで配置されます。</p>
+          <p>黒カプセル6個（1〜3等各1個・ハズレ3個）。まれにハズレ1個が金カプセルに変わります。金は特賞・会場限定1個。</p>
         </section>
         <section class="mini-help-mode-card" data-help-card="hook">
           <h3>フックモード（〇リング） <span class="mini-help-current" hidden>選択中</span></h3>
@@ -514,9 +514,9 @@ export function createMiniCraneFeatures({
 
       <section class="mini-help-rules">
         <h3>⚠ プレイ中のルール</h3>
-        <p><strong>3本爪プレイ中にフックに変更できません。（その逆も）</strong></p>
+        <p><strong>モードの切替はスタッフがプレイ前に行います。途中変更はできません。</strong> 次の人は3本爪から開始します。</p>
         <p>一度決めたフックの難易度は、<span data-help-max-plays>${getMaxPlays()}</span>回のプレイが終了するまで変更できません。</p>
-        <p>獲得したカプセルはプレイ終了後にまとめて開封し、景品の等級を発表します。</p>
+        <p>獲得したカプセルはプレイ終了後にまとめて開封します。結果画面をスタッフに見せてから、次の人へ交代してください。</p>
       </section>
 
       <button type="button" class="mini-extra-start" id="mini-begin">ゲームを始める</button>
@@ -594,7 +594,7 @@ export function createMiniCraneFeatures({
     <div data-guide-mode="claw">
       <section><h3>⚠ 注意事項</h3>
         <p>カプセルを中央に配置したい場合は、近くの担当に申し出てください。<strong>ただし、おひとり1回までとします。</strong></p>
-        <p>確率、アームの速度等の変更は一切行いません。</p>
+        <p>確率、アームの速度等の変更は一切行いません。フック希望の方はプレイ前にチームメンバーへ。</p>
       </section>
       <section><h3>🎮 操作方法</h3>
         <p><b>マウス：</b>画面上の「1」を長押しで横移動、「2」を長押しで縦移動します。</p>
@@ -602,12 +602,12 @@ export function createMiniCraneFeatures({
         <p>カメラは基本的に自動で向きが切り替わりますが、手動切り替えも可能です。</p>
       </section>
       <section><h3>🎁 景品</h3>
-        <p>当たりのカプセル（1〜3等 各1個）とハズレ3個がランダムで配置されます。</p>
+        <p>黒カプセル6個（1〜3等各1個・ハズレ3個）。まれに金カプセルが出現！ 特賞は会場限定1個です。</p>
       </section>
     </div>
     <div data-guide-mode="hook" hidden>
       <section><h3>⚠ 注意事項</h3>
-        <p>フックの揺れの大きさ、アームの動く速度等は一切変更しません。</p>
+        <p>フックへの切替はスタッフ対応です。揺れやアームの速度は変更しません。次の人は3本爪から開始します。</p>
       </section>
       <section><h3>🪝 フックの向き</h3>
         <dl><dt>かんたん</dt><dd>左右のみ</dd><dt>ふつう</dt><dd>上下左右</dd><dt>むずかしい</dt><dd>上下左右・斜め</dd></dl>
@@ -1154,7 +1154,7 @@ export function readMiniCraneAdminSettings() {
 }
 
 export function createMiniCraneAdminSettings(options) {
-  import("./cloudAdminUI.js")
+  import("./cloudAdminUI.js?v=festival-gold1")
     .then(({ createCloudAdminUI }) => {
       createCloudAdminUI(options);
     })
@@ -1368,7 +1368,7 @@ export function createMiniCraneAdminSettings(options) {
       <div class="mini-get-effect__ring mini-get-effect__ring--second"></div>
       <div class="mini-get-effect__title">
         <strong>🎉 GET!</strong>
-        <small>黒カプセル +1</small>
+        <small>カプセル +1</small>
       </div>
     `;
 

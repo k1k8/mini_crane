@@ -264,3 +264,10 @@ button:focus-visible { outline: 3px solid #745bde; outline-offset: 4px; }
 }
 /* 景品開封中は既存のモード切替を含む通常UIより前面に表示 */
 .reveal-overlay { z-index: 40; }
+
+/* 金カプセル・特賞 */
+.reveal-capsule.is-gold .reveal-cap-top { background: radial-gradient(circle at 32% 20%, #fffbe0, #f4cb4b 37%, #ad6b0d 88%); }
+.reveal-capsule.is-gold .reveal-cap-bottom { background: radial-gradient(circle at 35% 14%, #fff1a8, #dca32a 56%, #8a4a09 94%); }
+.reveal-capsule.is-gold .reveal-seam { background:#f9dc78;border-color:#b77b16; }
+.reveal-rank.is-gold { color:#9a6507;text-shadow:0 0 14px #ffdb63;font-size:32px; }
+.reveal-result-list li.rank-5,.mini-prize-board .mini-prize-board-rank.rank-5 { color:#74490a;background:linear-gradient(120deg,#fff9ce,#f4c14b);border-color:#dca238;font-weight:900; }

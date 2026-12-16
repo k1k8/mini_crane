@@ -9,7 +9,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 export function createHookMode({
   THREE, machine, crane, clawRig,
-  onAward, onStatus, onModeChange, canSwitch,
+  onAward, onStatus, onModeChange, canSwitch, resumeMode = false,
   getAdminSettings = () => ({}),
   getControlState = null,
   onHookFocus = null, onHookFocusEnd = null,
@@ -128,9 +128,11 @@ export function createHookMode({
   const CYCLE_LATCH_MEMORY_SECONDS = 1.50; 
 
 
+  // 新しいプレイヤーは必ず3本爪。途中の再読込だけ以前のモードを復元する。
   let mode = 'claw';
   try {
-    if (localStorage.getItem(MODE_KEY) === 'hook') mode = 'hook';
+    if (resumeMode && localStorage.getItem(MODE_KEY) === 'hook') mode = 'hook';
+    localStorage.setItem(MODE_KEY, mode);
   } catch {}
 
   const world = new THREE.Group();
@@ -2877,10 +2879,7 @@ export function createHookMode({
   const panel = document.createElement('section');
   panel.className = 'mini-hook-mode-panel';
   panel.setAttribute('aria-label', 'クレーンモード切替');
-  panel.innerHTML = `<strong>🕹️ モード切替</strong><div class="mini-hook-mode-buttons">
-    <button type="button" data-mode="claw">3本爪</button>
-    <button type="button" data-mode="hook">〇リング</button>
-  </div>
+  panel.innerHTML = `<strong>🕹️ 現在のモード</strong><div class="mini-hook-current-mode" style="text-align:center"></div><p style="margin:6px 0;font-size:11px;line-height:1.5">フックで遊びたい方は、プレイ前に近くのチームメンバーへお声がけください。</p>
   <div class="mini-hook-difficulty"><label for="mini-hook-difficulty-select">🪝 フック難易度を選択</label>
     <select id="mini-hook-difficulty-select" aria-label="フックの難易度">
       <option value="easy">かんたん</option>
@@ -3020,9 +3019,7 @@ export function createHookMode({
     panel.style.maxHeight = `${Math.max(128, viewportHeight - y - 8)}px`;
   }
   function refreshButtons() {
-    for (const button of panel.querySelectorAll('button[data-mode]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
-    }
+    panel.querySelector('.mini-hook-current-mode').textContent = mode === 'hook' ? 'フック（〇リング）' : '3本爪';
   }
   function applyVisibility() {
     world.visible = mode === 'hook';
@@ -3036,26 +3033,28 @@ export function createHookMode({
     updateCycleReadout();
     repositionPanel();
   }
-  for (const button of panel.querySelectorAll('button[data-mode]')) {
-    button.addEventListener('click', () => {
-      const requested = button.dataset.mode;
-      if (requested === mode) return;
-      if (!canSwitch?.()) {
-        onStatus?.('モード切替はプレイヤー開始前に行ってください');
-        return;
-      }
-      mode = requested;
-      try { localStorage.setItem(MODE_KEY, mode); } catch {}
-      resetSwing();
-      applyVisibility();
-      onModeChange?.(mode);
-    });
+  function setMode(requested) {
+    if (!['claw', 'hook'].includes(requested)) return false;
+    if (requested === mode) return true;
+    if (!canSwitch?.()) { onStatus?.('モード切替はプレイ開始前に行ってください'); return false; }
+    applyMode(requested);
+    return true;
+  }
+  // 交代処理からも使う内部関数。通常の切替は必ず setMode の条件を通す。
+  function applyMode(requested) {
+    const changed = mode !== requested;
+    mode = requested;
+    try { localStorage.setItem(MODE_KEY, mode); } catch {}
+    resetSwing();
+    applyVisibility();
+    if (changed) onModeChange?.(mode);
   }
   applyVisibility();
   window.addEventListener('resize', repositionPanel);
 
   return {
     isHook: () => mode === 'hook',
+    setMode,
     shouldHoldAtHook: () => mode === 'hook' && !!held && !!heldInfo &&
       (held.state === 'held' || held.state === 'hook-suspended'),
     getHookDifficulty: () => hookDifficulty,
@@ -3090,6 +3089,8 @@ export function createHookMode({
       facingCountedThisAttempt = false;
       resetSwing();
       buildSlots(shuffledSlots());
+      // 結果確認後の交代専用。通常切替のガードに左右されず3本爪へ戻す。
+      applyMode('claw');
     }
   };
 }

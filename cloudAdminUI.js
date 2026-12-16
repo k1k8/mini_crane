@@ -13,7 +13,7 @@ const ADMIN_UID = "2hG9FKf4VkZcDMvkLavCErhk9jM2";
 
 export function createCloudAdminUI({
   getSettings, onSave, canManage,
-  getPrizes, capsuleY, saveCapsules
+  getPrizes, capsuleY, saveCapsules, getMode, setMode
 }) {
   const panel = document.querySelector(".mini-extra-panel");
   if (!panel) {
@@ -142,6 +142,12 @@ export function createCloudAdminUI({
 
     <section id="cloud-settings-screen" hidden>
       <h2>⚙ MINI CRANE 管理者設定</h2>
+      <div style="padding:10px;border:1px solid #e1cbe4;border-radius:10px;margin-bottom:12px">
+        <strong>遊戯モード切替（この端末のみ）</strong>
+        <p id="cloud-current-mode" style="font-size:13px"></p>
+        <div class="actions"><button type="button" id="cloud-mode-claw">3本爪</button><button type="button" id="cloud-mode-hook">フック</button></div>
+        <p style="font-size:12px">切り替えは最初のプレイ前のみ。次の人へ交代すると3本爪に戻ります。</p>
+      </div>
       <form id="cloud-settings-form">
         <label>1人のプレイ回数
           <input type="number" name="maxPlays"
@@ -204,6 +210,7 @@ export function createCloudAdminUI({
     $("#cloud-settings-screen").hidden = !admin;
 
     if (admin) {
+      $("#cloud-current-mode").textContent = getMode?.() === "hook" ? "現在：フック（〇リング）" : "現在：3本爪";
       const v = getSettings();
       settingsForm.elements.namedItem("maxPlays").value =
         v.maxPlays;
@@ -273,6 +280,14 @@ export function createCloudAdminUI({
     renderScreen();
   });
 
+  for (const [id, mode] of [["#cloud-mode-claw","claw"],["#cloud-mode-hook","hook"]]) {
+    $(id).addEventListener("click", () => {
+      if (!isAdmin() || !canManage()) return;
+      const ok = setMode?.(mode);
+      renderScreen();
+      $("#cloud-settings-status").textContent = ok ? "✅ モードを切り替えました。" : "最初のプレイ前のみ切り替えできます。";
+    });
+  }
   // Firestoreに共通設定を保存
   settingsForm.addEventListener("submit", async event => {
     event.preventDefault();

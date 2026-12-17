@@ -1,16 +1,15 @@
 
 /**
  * MINI CRANE — 景品一覧 + カプセル開封演出
- * 会場用景品：1等5個 / 2等10個 / 3等15個。
+ * 会場用景品：特賞3個 / 1等5個 / 2等10個 / 3等15個。
  * 開封ごとに在庫を確定し、同じ結果を再表示しても二重に減らさない。
- * main.js、hook.js、index.html、style.css の変更は不要。
  */
 
 // ==========================================
 // 1. 景品設定
 // ==========================================
 
-import { GOLD_RANK, GOLD_KEY, readGold } from "./festivalGold.js?v=festival-gold1";
+import { GOLD_RANK, GOLD_KEY, readGold } from "./festivalGold.js?v=festival-gold3";
 
 export const PRIZE_INFO = {
   5: { label: "特賞", prize: "金カプセル限定景品（スタッフへ結果を提示）" },
@@ -27,15 +26,22 @@ const STOCK_KEY = "mini_crane_festival_prize_stock_v1";
 const INITIAL_STOCK = Object.freeze({ 1: 5, 2: 10, 3: 15, 5: 3 });
 
 function newStockState() {
-  return { version: 1, remaining: { ...INITIAL_STOCK }, receipt: null };
+  return { version: 1, goldLimit: 3, remaining: { ...INITIAL_STOCK }, receipt: null };
 }
 
 function readStock() {
   const raw = localStorage.getItem(STOCK_KEY);
   if (raw === null) return newStockState();
   const state = JSON.parse(raw);
-  // 既存の1〜3等在庫を保持したまま特賞だけ追加。
-  if (state?.version === 1 && state.remaining && !(5 in state.remaining)) state.remaining[5] = 1;
+  // 旧1個版から一度だけ移行。1〜3等、開封記録は維持する。
+  const migrate = state?.version === 1 && state.remaining && state.goldLimit === undefined;
+  if (migrate) {
+    const n = state.remaining[GOLD_RANK];
+    if (n === undefined) state.remaining[GOLD_RANK] = 3;
+    else if (n === 0 || n === 1) state.remaining[GOLD_RANK] = n + 2;
+    // すでに3個設定で作成された在庫(2/3個)はそのまま。
+    state.goldLimit = 3;
+  }
   if (state?.version !== 1 || !state.remaining ||
       ![1, 2, 3, 5].every(rank =>
         Number.isInteger(state.remaining[rank]) &&
@@ -50,6 +56,7 @@ function readStock() {
       !r.results.every((x, i) => x === null || x === 4 || x === r.source[i]))) {
     throw new Error("開封記録が不正です。");
   }
+  if (migrate) writeStock(state);
   return state;
 }
 
@@ -102,13 +109,13 @@ export function refreshPrizeBoard() {
   for (const rank of [5, 1, 2, 3]) {
     const el = document.getElementById(`mini-prize-stock-${rank}`);
     if (!el) continue;
-    const n = rank === GOLD_RANK && readGold()?.claimed ? 0 : state?.remaining[rank];
+    const n = state?.remaining[rank];
     el.textContent = n === undefined ? "確認不可" : n === 0 ? "終了" : `残り ${n}個`;
     el.classList.toggle("is-sold-out", n === 0);
   }
   const total = document.getElementById("mini-prize-stock-total");
   if (total) total.textContent = state
-    ? `当たり景品：残り ${[1, 2, 3].reduce((n, r) => n + state.remaining[r], 0) + (readGold()?.claimed ? 0 : state.remaining[5])} / 31個`
+    ? `当たり景品：残り ${[1, 2, 3, 5].reduce((n, r) => n + state.remaining[r], 0)} / 33個`
     : "在庫を読み込めません。スタッフに確認してください。";
 }
 
@@ -450,7 +457,7 @@ export function createCapsuleReveal({
       if (window.prompt("通常景品在庫を5・10・15に戻す場合は「在庫初期化」と入力") !== "在庫初期化") return false;
       const resetStock = newStockState();
       // 通常景品の在庫初期化でも、会場限定の特賞は復活させない。
-      if (readGold()?.claimed) resetStock.remaining[GOLD_RANK] = 0;
+      resetStock.remaining[GOLD_RANK] = readStock().remaining[GOLD_RANK];
       writeStock(resetStock);
       refreshPrizeBoard();
       return true;

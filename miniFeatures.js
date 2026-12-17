@@ -497,7 +497,7 @@ export function createMiniCraneFeatures({
           <p>カプセルを中央に配置したい場合は、近くの担当に申し出てください。ただし、おひとり1回までとします。</p>
           <p>確率、アームの速度等の変更は一切行いません。</p>
           <h4>🎁 景品</h4>
-          <p>黒カプセル6個（1〜3等各1個・ハズレ3個）。まれにハズレ1個が金カプセルに変わります。金は特賞・会場限定1個。</p>
+          <p>黒カプセル6個（1〜3等各1個・ハズレ3個）。まれにハズレ1個が金カプセルに変わります。金は特賞・会場限定3個（1人最大1個）。</p>
         </section>
         <section class="mini-help-mode-card" data-help-card="hook">
           <h3>フックモード（〇リング） <span class="mini-help-current" hidden>選択中</span></h3>
@@ -602,7 +602,7 @@ export function createMiniCraneFeatures({
         <p>カメラは基本的に自動で向きが切り替わりますが、手動切り替えも可能です。</p>
       </section>
       <section><h3>🎁 景品</h3>
-        <p>黒カプセル6個（1〜3等各1個・ハズレ3個）。まれに金カプセルが出現！ 特賞は会場限定1個です。</p>
+        <p>黒カプセル6個（1〜3等各1個・ハズレ3個）。まれに金カプセルが出現！ 特賞は会場限定3個（1人最大1個）です。</p>
       </section>
     </div>
     <div data-guide-mode="hook" hidden>

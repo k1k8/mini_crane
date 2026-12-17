@@ -1,5 +1,5 @@
-import { createCapsuleReveal, hasGrandPrizeStock, refreshPrizeBoard } from "./capsuleReveal.js?v=festival-gold1";
-import { GOLD_RANK, readGold, advanceGold, reserveGold, goldOutcome } from "./festivalGold.js?v=festival-gold1";
+import { createCapsuleReveal, hasGrandPrizeStock, refreshPrizeBoard } from "./capsuleReveal.js?v=festival-gold3";
+import { GOLD_RANK, readGold, advanceGold, reserveGold, goldOutcome } from "./festivalGold.js?v=festival-gold3";
 import { createHookMode } from "./hook.js?v=festival-gold2";
 import { createCraneCamera, createCameraViewControls } from "./camera.js";
 import * as THREE from "three";
@@ -8,7 +8,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 import {
   readMiniCraneAdminSettings
-} from "./miniFeatures.js?v=festival-gold1";
+} from "./miniFeatures.js?v=festival-gold3";
 
 const CRANE_ADMIN = readMiniCraneAdminSettings();
 
@@ -1191,7 +1191,7 @@ let miniFeatures = {
 
 // main.js の実行・描画を先に開始し、UIモジュールを後から読み込む。
 // 古いminiFeatures.jsでもゲーム機本体が消えない。
-import("./miniFeatures.js?v=festival-gold1")
+import("./miniFeatures.js?v=festival-gold3")
   .then(mod => {
     if (typeof mod.createMiniCraneFeatures === "function") {
       try {

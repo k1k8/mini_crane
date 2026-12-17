@@ -1,4 +1,4 @@
-// 会場専用：金カプセルは同一ブラウザの本番景品在庫につき1個。
+// 会場専用：金カプセルは1人最大1個、会場在庫は3個。
 export const GOLD_RANK = 5;
 export const GOLD_RULES = Object.freeze({ interval: 5, appearance: 1.0, grab: 0.8, lift: 0.8, carry: 0.4 });
 export const GOLD_KEY = "mini_crane_festival_gold_v1";
@@ -18,6 +18,7 @@ export function advanceGold({completed = 0, claw = true, stock = true, random = 
   if (!v) return null;
   const before = Math.floor(v.completed / GOLD_RULES.interval);
   if (claw) { v.completed += completed; v.offer = false; }
+  // 開封完了後のプレイヤー交代でのみ獲得制限を解除。
   v.pending = false;
   v.claimed = false;
   if (!stock) v.offer = false;
